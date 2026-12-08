@@ -5,6 +5,9 @@ on: [push, pull_request]
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Attaching the jar to a GitHub release needs write access to the repository contents.
+    permissions:
+      contents: write
     strategy:
       matrix:
         java: [ "11", "17", "21" ]
