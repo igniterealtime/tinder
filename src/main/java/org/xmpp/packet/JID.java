@@ -86,6 +86,14 @@ public class JID implements Comparable<JID>, Serializable {
             .recordStats()
             .build();
 
+    /**
+     * The largest input, in characters (UTF-16 code units), that {@link #nodeprep(String)}, {@link #domainprep(String)}
+     * and {@link #resourceprep(String)} accept. A prepared part is at most 1023 bytes, but preparation can make its
+     * input shorter, for example by composing characters or by removing characters that are mapped to nothing, so this
+     * limit is larger than that. Longer input is refused before it is prepared or added to a cache.
+     */
+    static final int MAX_PREP_INPUT_LENGTH = 3 * 1023;
+
     private final String node;
     private final String domain;
     private final String resource;
@@ -297,6 +305,32 @@ public class JID implements Comparable<JID>, Serializable {
     }
 
     /**
+     * Refuses input that is longer than any input a valid JID part is expected to be prepared from, before any work is
+     * done on it.
+     *
+     * @param part the name of the JID part, used in the exception message.
+     * @param input the raw value of the part.
+     * @throws IllegalArgumentException if the input is longer than {@link #MAX_PREP_INPUT_LENGTH} characters.
+     */
+    private static void checkPrepInputLength(final String part, final String input) {
+        if (input.length() > MAX_PREP_INPUT_LENGTH) {
+            // The input itself is left out of the message, as it can be very large.
+            throw new IllegalArgumentException(part + " cannot be longer than " + MAX_PREP_INPUT_LENGTH + " characters before preparation. Length is " + input.length() + " characters.");
+        }
+    }
+
+    /**
+     * Returns a JID part as it can be shown in an exception message: the part itself, or only its length when it is
+     * longer than {@link #MAX_PREP_INPUT_LENGTH} characters.
+     *
+     * @param part the raw value of the part.
+     * @return the part, or a description of its length.
+     */
+    private static String describePart(final String part) {
+        return part.length() > MAX_PREP_INPUT_LENGTH ? "(" + part.length() + " characters)" : part;
+    }
+
+    /**
      * Returns a valid representation of a JID node, based on the provided
      * input. This method throws an {@link IllegalArgumentException} if the
      * provided argument cannot be represented as a valid JID node (e.g. if
@@ -312,6 +346,7 @@ public class JID implements Comparable<JID>, Serializable {
         if (node == null) {
             return null;
         }
+        checkPrepInputLength("Node", node);
 
         final ValueWrapper<String> cachedResult = NODEPREP_CACHE.get(node, k -> {
             try {
@@ -372,6 +407,7 @@ public class JID implements Comparable<JID>, Serializable {
         if (domain == null) {
             throw new IllegalArgumentException("Argument 'domain' cannot be null.");
         }
+        checkPrepInputLength("Domain", domain);
 
         final ValueWrapper<String> cachedResult = DOMAINPREP_CACHE.get(domain, k -> {
             try {
@@ -455,6 +491,7 @@ public class JID implements Comparable<JID>, Serializable {
         if (resource == null) {
             return null;
         }
+        checkPrepInputLength("Resource", resource);
 
         final ValueWrapper<String> cachedResult = RESOURCEPREP_CACHE.get(resource, k -> {
             try {
@@ -572,11 +609,11 @@ public class JID implements Comparable<JID>, Serializable {
             } catch (Exception e) {
                 StringBuilder buf = new StringBuilder();
                 if (node != null) {
-                    buf.append(node).append("@");
+                    buf.append(describePart(node)).append("@");
                 }
-                buf.append(domain);
+                buf.append(describePart(domain));
                 if (resource != null) {
-                    buf.append("/").append(resource);
+                    buf.append("/").append(describePart(resource));
                 }
                 throw new IllegalArgumentException("Illegal JID: " + buf, e);
             }
